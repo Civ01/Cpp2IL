@@ -40,8 +40,14 @@ public class PropertyAnalysisContext : HasCustomAttributesAndName, IPropertyInfo
         set => OverrideAttributes = value;
     }
 
-    public virtual TypeAnalysisContext DefaultPropertyType => AppContext.ResolveIl2CppType(Definition?.RawPropertyType)
-        ?? throw new($"Subclasses must override {nameof(DefaultPropertyType)}.");
+    public virtual TypeAnalysisContext DefaultPropertyType => Definition switch
+    {
+        null => throw new($"Subclasses must override {nameof(DefaultPropertyType)}."),
+        //A property with no accessors has no type information at all, so fall back to System.Object (see Il2CppPropertyDefinition.HasNoAccessors)
+        { HasNoAccessors: true } => AppContext.SystemTypes.SystemObjectType,
+        _ => AppContext.ResolveIl2CppType(Definition.RawPropertyType)
+             ?? throw new($"Unable to resolve the type of property {DeclaringType.FullName}::{Name}"),
+    };
 
     public TypeAnalysisContext? OverridePropertyType { get; set; }
 
@@ -110,9 +116,11 @@ public class PropertyAnalysisContext : HasCustomAttributesAndName, IPropertyInfo
     #region StableNameDotNet implementation
 
     public ITypeInfoProvider PropertyTypeInfoProvider
-        => Definition!.RawPropertyType!.ThisOrElementIsGenericParam()
-            ? new GenericParameterTypeInfoProviderWrapper(Definition.RawPropertyType!.GetGenericParamName())
-            : TypeAnalysisContext.GetSndnProviderForType(AppContext, Definition.RawPropertyType!);
+        => Definition!.RawPropertyType is not { } rawPropertyType
+            ? PropertyType
+            : rawPropertyType.ThisOrElementIsGenericParam()
+                ? new GenericParameterTypeInfoProviderWrapper(rawPropertyType.GetGenericParamName())
+                : TypeAnalysisContext.GetSndnProviderForType(AppContext, rawPropertyType);
 
     public string PropertyName => Name;
 

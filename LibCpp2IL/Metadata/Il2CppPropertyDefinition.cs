@@ -37,11 +37,21 @@ public class Il2CppPropertyDefinition : ReadableClass, IIl2CppTokenProvider
 
     public Il2CppMethodDefinition? Setter => set.IsNull || DeclaringType == null ? null : OwningContext.Metadata.GetMethodDefinitionFromIndex(DeclaringType.FirstMethodIdx + set);
 
-    public Il2CppTypeReflectionData? PropertyType => Getter == null ? Setter!.Parameters![0].Type : Getter!.ReturnType;
+    /// <summary>
+    /// True if this property has neither a getter nor a setter. This is legal in IL, and happens in practice when an IL weaver
+    /// (e.g. InlineMethod.Fody, as used by ZstdSharp) removes the accessor methods but leaves the property definition behind.
+    /// Such properties carry no type information, so <see cref="PropertyType"/> and <see cref="RawPropertyType"/> are null for them.
+    /// </summary>
+    public bool HasNoAccessors => Getter == null && Setter == null;
 
-    public Il2CppType? RawPropertyType => Getter == null ? Setter!.Parameters![0].RawType : Getter!.RawReturnType;
+    //The value parameter is always the last parameter of the setter (indexers put their index parameters first)
+    private Il2CppParameterReflectionData? SetterValueParameter => Setter?.Parameters is { Length: > 0 } setterParams ? setterParams[^1] : null;
 
-    public bool IsStatic => Getter == null ? Setter!.IsStatic : Getter!.IsStatic;
+    public Il2CppTypeReflectionData? PropertyType => Getter != null ? Getter.ReturnType : SetterValueParameter?.Type;
+
+    public Il2CppType? RawPropertyType => Getter != null ? Getter.RawReturnType : SetterValueParameter?.RawType;
+
+    public bool IsStatic => Getter?.IsStatic ?? Setter?.IsStatic ?? false;
     public uint Token => token;
 
     public override void Read(ClassReadingBinaryReader reader)
